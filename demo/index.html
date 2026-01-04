@@ -37,6 +37,7 @@
         align-items: center;
         padding: 0 12px;
         box-shadow: 0 12px 30px rgba(0, 0, 0, 0.35);
+        gap: 12px;
       }
 
       .tab-list {
@@ -62,6 +63,16 @@
         color: #ffffff;
       }
 
+      .tab-add {
+        margin-left: auto;
+        width: 28px;
+        height: 28px;
+        padding: 0;
+        justify-content: center;
+        font-size: 16px;
+        line-height: 1;
+      }
+
       .terminal-stage {
         flex: 1;
         min-height: 0;
@@ -81,7 +92,7 @@
       .terminal-window {
         width: 100%;
         max-width: none;
-        background: #d1d5db;
+        background: #1e1e1e;
         border-radius: 12px;
         box-shadow: 0 20px 60px rgba(0, 0, 0, 0.5);
         overflow: hidden;
@@ -181,6 +192,9 @@
             Terminal 2
           </button>
         </div>
+        <button class="tab tab-add" type="button" data-action="add-terminal" aria-label="Add terminal">
+          +
+        </button>
       </div>
       <div class="terminal-stage">
         <div class="terminal-panel active" data-terminal="1" role="tabpanel" aria-hidden="false">
@@ -225,6 +239,9 @@
       import { FitAddon } from '../lib/addons/fit.ts';
 
       const sessions = [];
+      const tabList = document.querySelector('.tab-list');
+      const terminalStage = document.querySelector('.terminal-stage');
+      const addButton = document.querySelector('[data-action="add-terminal"]');
 
       async function initTerminal() {
         // Initialize WASM
@@ -267,6 +284,12 @@
 
         if (sessions.length > 0) {
           activateTerminal(sessions[0].index);
+        }
+
+        if (addButton) {
+          addButton.addEventListener('click', () => {
+            addTerminal();
+          });
         }
 
         // Handle window resize (for browsers that don't trigger ResizeObserver on window resize)
@@ -422,6 +445,81 @@
         const nextHeight = Math.max(panelHeight - titleHeight, 0);
         session.container.style.height = `${nextHeight}px`;
         session.fitAddon.fit();
+      }
+
+      function addTerminal() {
+        if (!tabList || !terminalStage) {
+          return;
+        }
+
+        const nextIndex =
+          sessions.reduce((max, session) => Math.max(max, session.index), 0) + 1;
+        const terminalId = String(nextIndex);
+
+        const inputName = window.prompt('Terminal name', `Terminal ${nextIndex}`);
+        if (!inputName || !inputName.trim()) {
+          return;
+        }
+        const label = inputName.trim();
+
+        const tabButton = document.createElement('button');
+        tabButton.className = 'tab';
+        tabButton.type = 'button';
+        tabButton.dataset.terminal = terminalId;
+        tabButton.setAttribute('role', 'tab');
+        tabButton.setAttribute('aria-selected', 'false');
+        tabButton.textContent = label;
+        tabList.appendChild(tabButton);
+
+        const panel = document.createElement('div');
+        panel.className = 'terminal-panel';
+        panel.dataset.terminal = terminalId;
+        panel.setAttribute('role', 'tabpanel');
+        panel.setAttribute('aria-hidden', 'true');
+
+        const windowEl = document.createElement('div');
+        windowEl.className = 'terminal-window';
+        windowEl.innerHTML = `
+          <div class="title-bar">
+            <div class="traffic-lights">
+              <span class="light red"></span>
+              <span class="light yellow"></span>
+              <span class="light green"></span>
+            </div>
+            <div class="title">ghostty-web</div>
+            <div class="connection-status">
+              <span class="connection-dot"></span>
+              <span class="connection-text">Disconnected</span>
+            </div>
+          </div>
+          <div class="terminal-container"></div>
+        `;
+        panel.appendChild(windowEl);
+        terminalStage.appendChild(panel);
+
+        const container = windowEl.querySelector('.terminal-container');
+        const titleBar = windowEl.querySelector('.title-bar');
+        const statusDot = windowEl.querySelector('.connection-dot');
+        const statusText = windowEl.querySelector('.connection-text');
+
+        if (!container || !titleBar || !statusDot || !statusText) {
+          return;
+        }
+
+        const session = createTerminalSession(
+          container,
+          titleBar,
+          statusDot,
+          statusText,
+          tabButton,
+          panel,
+          nextIndex
+        );
+        sessions.push(session);
+        tabButton.addEventListener('click', () => {
+          activateTerminal(nextIndex);
+        });
+        activateTerminal(nextIndex);
       }
 
       // Initialize on load
