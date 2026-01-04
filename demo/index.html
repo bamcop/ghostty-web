@@ -83,6 +83,19 @@
         line-height: 1;
       }
 
+      .tab-icon {
+        width: 28px;
+        height: 28px;
+        padding: 0;
+        justify-content: center;
+      }
+
+      .tab-icon svg {
+        width: 14px;
+        height: 14px;
+        fill: currentColor;
+      }
+
       .tab-actions {
         margin-left: auto;
         display: flex;
@@ -212,6 +225,19 @@
             <option value="默认">默认</option>
             <option value="__add__">+</option>
           </select>
+          <button
+            class="tab tab-icon"
+            type="button"
+            data-action="toggle-fullscreen"
+            aria-label="Toggle fullscreen"
+            aria-pressed="false"
+          >
+            <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+              <path
+                d="M7 3H3v4h2V5h2V3zm14 0h-4v2h2v2h2V3zM5 17H3v4h4v-2H5v-2zm16 0h-2v2h-2v2h4v-4z"
+              />
+            </svg>
+          </button>
           <button class="tab tab-add" type="button" data-action="add-terminal" aria-label="Add terminal">
             +
           </button>
@@ -246,6 +272,7 @@
       const tabList = document.querySelector('.tab-list');
       const terminalStage = document.querySelector('.terminal-stage');
       const addButton = document.querySelector('[data-action="add-terminal"]');
+      const fullscreenButton = document.querySelector('[data-action="toggle-fullscreen"]');
       const modeSelect = document.querySelector('.tab-select');
       const STORAGE_KEY = 'ghostty-web-demo-terminals';
       const DEFAULT_MODE = '默认';
@@ -332,6 +359,14 @@
           addButton.addEventListener('click', () => {
             addTerminal();
           });
+        }
+
+        if (fullscreenButton) {
+          fullscreenButton.addEventListener('click', () => {
+            toggleFullscreen();
+          });
+          document.addEventListener('fullscreenchange', updateFullscreenState);
+          updateFullscreenState();
         }
 
         // Handle window resize (for browsers that don't trigger ResizeObserver on window resize)
@@ -509,6 +544,29 @@
         const nextHeight = Math.max(panelHeight - titleHeight, 0);
         session.container.style.height = `${nextHeight}px`;
         session.fitAddon.fit();
+      }
+
+      function toggleFullscreen() {
+        const shell = document.getElementById('demo-shell');
+        if (!shell) {
+          return;
+        }
+        if (!document.fullscreenElement) {
+          if (shell.requestFullscreen) {
+            shell.requestFullscreen();
+          }
+        } else if (document.exitFullscreen) {
+          document.exitFullscreen();
+        }
+      }
+
+      function updateFullscreenState() {
+        if (!fullscreenButton) {
+          return;
+        }
+        const isFullscreen = Boolean(document.fullscreenElement);
+        fullscreenButton.classList.toggle('active', isFullscreen);
+        fullscreenButton.setAttribute('aria-pressed', isFullscreen ? 'true' : 'false');
       }
 
       function addTerminal(options = {}) {
