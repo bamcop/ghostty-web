@@ -187,10 +187,7 @@
       <div class="tabbar">
         <div class="tab-list" role="tablist" aria-label="Terminal Tabs">
           <button class="tab active" type="button" data-terminal="1" role="tab" aria-selected="true">
-            Terminal 1
-          </button>
-          <button class="tab" type="button" data-terminal="2" role="tab" aria-selected="false">
-            Terminal 2
+            Terminal
           </button>
         </div>
         <button class="tab tab-add" type="button" data-action="add-terminal" aria-label="Add terminal">
@@ -199,23 +196,6 @@
       </div>
       <div class="terminal-stage">
         <div class="terminal-panel active" data-terminal="1" role="tabpanel" aria-hidden="false">
-          <div class="terminal-window">
-            <div class="title-bar">
-              <div class="traffic-lights">
-                <span class="light red"></span>
-                <span class="light yellow"></span>
-                <span class="light green"></span>
-              </div>
-              <div class="title">ghostty-web</div>
-              <div class="connection-status">
-                <span class="connection-dot"></span>
-                <span class="connection-text">Disconnected</span>
-              </div>
-            </div>
-            <div class="terminal-container"></div>
-          </div>
-        </div>
-        <div class="terminal-panel" data-terminal="2" role="tabpanel" aria-hidden="true">
           <div class="terminal-window">
             <div class="title-bar">
               <div class="traffic-lights">
@@ -271,7 +251,6 @@
             return;
           }
           const index = Number.parseInt(terminalId, 10);
-          const initialCommand = index === 1 ? 'echo 1' : index === 2 ? 'echo 2' : null;
           const session = createTerminalSession(
             container,
             titleBar,
@@ -283,7 +262,7 @@
             index,
             tabButton.textContent?.trim() || `Terminal ${index}`,
             false,
-            initialCommand
+            null
           );
           sessions.push(session);
           tabButton.addEventListener('click', () => {
