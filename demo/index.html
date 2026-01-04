@@ -583,7 +583,7 @@
           return;
         }
 
-        const initialCommand = autoCommand ? buildZellijCommand(label) : null;
+        const initialCommand = autoCommand ? buildZellijCommand(label, resolvedMode) : null;
         const session = createTerminalSession(
           container,
           titleBar,
@@ -776,8 +776,9 @@
         window.localStorage.setItem(STORAGE_KEY, JSON.stringify(items));
       }
 
-      function buildZellijCommand(name) {
-        const escaped = name.replace(/\\/g, '\\\\').replace(/"/g, '\\"');
+      function buildZellijCommand(name, mode) {
+        const rawName = `${mode}:${name}`;
+        const escaped = rawName.replace(/\\/g, '\\\\').replace(/"/g, '\\"');
         return `zellij attach --create "${escaped}"`;
       }
 
