@@ -23,7 +23,6 @@
 
       .terminal-window {
         width: 100%;
-        max-width: 1000px;
         background: #1e1e1e;
         border-radius: 12px;
         box-shadow: 0 20px 60px rgba(0, 0, 0, 0.5);
@@ -89,16 +88,24 @@
         background: #27c93f;
       }
 
-      #terminal-container {
-        height: 600px;
-        padding: 16px;
+      .window-grid {
+        width: 100%;
+        max-width: 1200px;
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(360px, 1fr));
+        gap: 24px;
+      }
+
+      .terminal-container {
+        height: 320px;
+        padding: 12px;
         background: #1e1e1e;
         position: relative;
         overflow: hidden;
       }
 
       /* Ensure terminal canvas can handle scrolling */
-      #terminal-container canvas {
+      .terminal-container canvas {
         display: block;
       }
 
@@ -107,42 +114,79 @@
           padding: 20px 10px;
         }
 
-        #terminal-container {
-          height: 500px;
+        .terminal-container {
+          height: 260px;
         }
       }
     </style>
   </head>
   <body>
-    <div class="terminal-window">
-      <div class="title-bar">
-        <div class="traffic-lights">
-          <span class="light red"></span>
-          <span class="light yellow"></span>
-          <span class="light green"></span>
+    <div class="window-grid" id="window-grid">
+      <div class="terminal-window" data-terminal="1">
+        <div class="title-bar">
+          <div class="traffic-lights">
+            <span class="light red"></span>
+            <span class="light yellow"></span>
+            <span class="light green"></span>
+          </div>
+          <div class="title">ghostty-web</div>
+          <div class="connection-status">
+            <span class="connection-dot"></span>
+            <span class="connection-text">Disconnected</span>
+          </div>
         </div>
-        <div class="title">ghostty-web</div>
-        <div class="connection-status">
-          <span class="connection-dot" id="connection-dot"></span>
-          <span id="connection-text">Disconnected</span>
-        </div>
+        <div class="terminal-container"></div>
       </div>
-      <div id="terminal-container"></div>
+      <div class="terminal-window" data-terminal="2">
+        <div class="title-bar">
+          <div class="traffic-lights">
+            <span class="light red"></span>
+            <span class="light yellow"></span>
+            <span class="light green"></span>
+          </div>
+          <div class="title">ghostty-web</div>
+          <div class="connection-status">
+            <span class="connection-dot"></span>
+            <span class="connection-text">Disconnected</span>
+          </div>
+        </div>
+        <div class="terminal-container"></div>
+      </div>
     </div>
 
     <script type="module">
       import { init, Terminal } from '../lib/index.ts';
       import { FitAddon } from '../lib/addons/fit.ts';
 
-      let term;
-      let ws;
-      let fitAddon;
+      const sessions = [];
 
       async function initTerminal() {
         // Initialize WASM
         await init();
 
-        term = new Terminal({
+        const windows = Array.from(document.querySelectorAll('.terminal-window'));
+        windows.forEach((windowEl, index) => {
+          const container = windowEl.querySelector('.terminal-container');
+          const statusDot = windowEl.querySelector('.connection-dot');
+          const statusText = windowEl.querySelector('.connection-text');
+          if (!container || !statusDot || !statusText) {
+            return;
+          }
+          const session = createTerminalSession(container, statusDot, statusText, index + 1);
+          sessions.push(session);
+        });
+
+        // Handle window resize (for browsers that don't trigger ResizeObserver on window resize)
+        window.addEventListener('resize', () => {
+          sessions.forEach((session) => {
+            session.fitAddon.fit();
+          });
+        });
+
+      }
+
+      function createTerminalSession(container, statusDot, statusText, index) {
+        const term = new Terminal({
           cursorBlink: true,
           fontSize: 14,
           fontFamily: 'Monaco, Menlo, "Courier New", monospace',
@@ -153,88 +197,107 @@
           scrollback: 10000,
         });
 
-        fitAddon = new FitAddon();
+        const fitAddon = new FitAddon();
         term.loadAddon(fitAddon);
 
-        term.open(document.getElementById('terminal-container'));
+        term.open(container);
         fitAddon.fit();
         fitAddon.observeResize(); // Auto-fit when container resizes
 
-        // Handle window resize (for browsers that don't trigger ResizeObserver on window resize)
-        window.addEventListener('resize', () => {
-          fitAddon.fit();
-        });
+        const session = {
+          term,
+          fitAddon,
+          ws: null,
+          connected: false,
+          reconnectTimer: null,
+          index,
+          statusDot,
+          statusText,
+        };
 
         // Handle terminal resize
         term.onResize((size) => {
-          if (ws && ws.readyState === WebSocket.OPEN) {
+          if (session.ws && session.ws.readyState === WebSocket.OPEN) {
             // Send resize as control sequence (server expects this format)
-            ws.send(JSON.stringify({ type: 'resize', cols: size.cols, rows: size.rows }));
+            session.ws.send(JSON.stringify({ type: 'resize', cols: size.cols, rows: size.rows }));
           }
         });
 
         // Handle user input
         term.onData((data) => {
-          if (ws && ws.readyState === WebSocket.OPEN) {
-            ws.send(data);
+          if (session.ws && session.ws.readyState === WebSocket.OPEN) {
+            session.ws.send(data);
           }
         });
 
-        // Debug scrollback
-        console.log('Terminal scrollback:', term.buffer?.scrollback?.length || 'N/A');
-        term.onScroll((ydisp) => {
-          console.log('Scroll position:', ydisp);
-        });
-
         // Connect to PTY server - terminal is ready immediately after open()
-        console.log('[Demo] Terminal ready, connecting with size:', term.cols, 'x', term.rows);
-        connectWebSocket();
+        console.log(
+          `[Demo] Terminal ${index} ready, connecting with size:`,
+          term.cols,
+          'x',
+          term.rows
+        );
+        connectWebSocket(session);
+
+        return session;
       }
 
-      function connectWebSocket() {
+      function connectWebSocket(session) {
         const protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
-        const wsUrl = `${protocol}//${window.location.host}/ws?cols=${term.cols}&rows=${term.rows}`;
+        const wsUrl = `${protocol}//${window.location.host}/ws?cols=${session.term.cols}&rows=${session.term.rows}`;
 
-        ws = new WebSocket(wsUrl);
-
+        const ws = new WebSocket(wsUrl);
+        session.ws = ws;
         ws.onopen = () => {
-          console.log('WebSocket connected');
-          updateConnectionStatus(true);
+          console.log(`WebSocket connected (terminal ${session.index})`);
+          session.connected = true;
+          if (session.reconnectTimer) {
+            clearTimeout(session.reconnectTimer);
+            session.reconnectTimer = null;
+          }
+          if (session.index === 1) {
+            ws.send('echo 1\r');
+          } else if (session.index === 2) {
+            ws.send('echo 2\r');
+          }
+          updateConnectionStatus(session);
         };
 
         ws.onmessage = (event) => {
           // Server sends raw strings, not JSON
-          term.write(event.data);
+          session.term.write(event.data);
         };
 
         ws.onerror = (error) => {
           console.error('WebSocket error:', error);
-          updateConnectionStatus(false);
+          session.connected = false;
+          updateConnectionStatus(session);
         };
 
         ws.onclose = () => {
-          console.log('WebSocket disconnected');
-          updateConnectionStatus(false);
+          console.log(`WebSocket disconnected (terminal ${session.index})`);
+          session.connected = false;
+          updateConnectionStatus(session);
 
           // Attempt to reconnect after 3 seconds
-          setTimeout(() => {
-            if (!ws || ws.readyState === WebSocket.CLOSED) {
-              connectWebSocket();
-            }
-          }, 3000);
+          if (!session.reconnectTimer) {
+            session.reconnectTimer = setTimeout(() => {
+              session.reconnectTimer = null;
+              if (!session.ws || session.ws.readyState === WebSocket.CLOSED) {
+                connectWebSocket(session);
+              }
+            }, 3000);
+          }
         };
       }
 
-      function updateConnectionStatus(connected) {
-        const dot = document.getElementById('connection-dot');
-        const text = document.getElementById('connection-text');
-
-        if (connected) {
-          dot.classList.add('connected');
-          text.textContent = 'Connected';
+      function updateConnectionStatus(session) {
+        if (session.connected) {
+          session.statusDot.classList.add('connected');
+          session.statusText.textContent = 'Connected';
         } else {
-          dot.classList.remove('connected');
-          text.textContent = 'Disconnected';
+          session.statusDot.classList.remove('connected');
+          session.statusText.textContent = 'Disconnected';
         }
       }
 
