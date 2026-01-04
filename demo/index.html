@@ -13,17 +13,75 @@
 
       body {
         font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
-        background: linear-gradient(135deg, #0f172a 0%, #1e293b 100%);
+        background: #d1d5db;
         min-height: 100vh;
+        height: 100vh;
+        padding: 8px;
+      }
+
+      .demo-shell {
+        width: 100%;
+        max-width: none;
+        height: calc(100vh - 16px);
+        display: flex;
+        flex-direction: column;
+        gap: 12px;
+      }
+
+      .tabbar {
+        height: 44px;
+        background: #2d2d2d;
+        border-radius: 10px;
+        border: 1px solid #1a1a1a;
         display: flex;
         align-items: center;
-        justify-content: center;
-        padding: 40px 20px;
+        padding: 0 12px;
+        box-shadow: 0 12px 30px rgba(0, 0, 0, 0.35);
+      }
+
+      .tab-list {
+        display: flex;
+        gap: 8px;
+      }
+
+      .tab {
+        border: 1px solid #3a3a3a;
+        background: transparent;
+        color: #c9c9c9;
+        border-radius: 8px;
+        padding: 6px 12px;
+        font-size: 12px;
+        display: inline-flex;
+        align-items: center;
+        cursor: pointer;
+      }
+
+      .tab.active {
+        background: #1e1e1e;
+        border-color: #4a4a4a;
+        color: #ffffff;
+      }
+
+      .terminal-stage {
+        flex: 1;
+        min-height: 0;
+        position: relative;
+      }
+
+      .terminal-panel {
+        position: absolute;
+        inset: 0;
+        display: none;
+      }
+
+      .terminal-panel.active {
+        display: block;
       }
 
       .terminal-window {
         width: 100%;
-        background: #1e1e1e;
+        max-width: none;
+        background: #d1d5db;
         border-radius: 12px;
         box-shadow: 0 20px 60px rgba(0, 0, 0, 0.5);
         overflow: hidden;
@@ -88,17 +146,9 @@
         background: #27c93f;
       }
 
-      .window-grid {
-        width: 100%;
-        max-width: 1200px;
-        display: grid;
-        grid-template-columns: repeat(auto-fit, minmax(360px, 1fr));
-        gap: 24px;
-      }
-
       .terminal-container {
-        height: 320px;
-        padding: 12px;
+        height: 600px;
+        padding: 16px;
         background: #1e1e1e;
         position: relative;
         overflow: hidden;
@@ -110,47 +160,63 @@
       }
 
       @media (max-width: 768px) {
-        body {
-          padding: 20px 10px;
+        .demo-shell {
+          height: calc(100vh - 16px);
         }
 
         .terminal-container {
-          height: 260px;
+          height: 500px;
         }
       }
     </style>
   </head>
   <body>
-    <div class="window-grid" id="window-grid">
-      <div class="terminal-window" data-terminal="1">
-        <div class="title-bar">
-          <div class="traffic-lights">
-            <span class="light red"></span>
-            <span class="light yellow"></span>
-            <span class="light green"></span>
-          </div>
-          <div class="title">ghostty-web</div>
-          <div class="connection-status">
-            <span class="connection-dot"></span>
-            <span class="connection-text">Disconnected</span>
-          </div>
+    <div class="demo-shell" id="demo-shell">
+      <div class="tabbar">
+        <div class="tab-list" role="tablist" aria-label="Terminal Tabs">
+          <button class="tab active" type="button" data-terminal="1" role="tab" aria-selected="true">
+            Terminal 1
+          </button>
+          <button class="tab" type="button" data-terminal="2" role="tab" aria-selected="false">
+            Terminal 2
+          </button>
         </div>
-        <div class="terminal-container"></div>
       </div>
-      <div class="terminal-window" data-terminal="2">
-        <div class="title-bar">
-          <div class="traffic-lights">
-            <span class="light red"></span>
-            <span class="light yellow"></span>
-            <span class="light green"></span>
-          </div>
-          <div class="title">ghostty-web</div>
-          <div class="connection-status">
-            <span class="connection-dot"></span>
-            <span class="connection-text">Disconnected</span>
+      <div class="terminal-stage">
+        <div class="terminal-panel active" data-terminal="1" role="tabpanel" aria-hidden="false">
+          <div class="terminal-window">
+            <div class="title-bar">
+              <div class="traffic-lights">
+                <span class="light red"></span>
+                <span class="light yellow"></span>
+                <span class="light green"></span>
+              </div>
+              <div class="title">ghostty-web</div>
+              <div class="connection-status">
+                <span class="connection-dot"></span>
+                <span class="connection-text">Disconnected</span>
+              </div>
+            </div>
+            <div class="terminal-container"></div>
           </div>
         </div>
-        <div class="terminal-container"></div>
+        <div class="terminal-panel" data-terminal="2" role="tabpanel" aria-hidden="true">
+          <div class="terminal-window">
+            <div class="title-bar">
+              <div class="traffic-lights">
+                <span class="light red"></span>
+                <span class="light yellow"></span>
+                <span class="light green"></span>
+              </div>
+              <div class="title">ghostty-web</div>
+              <div class="connection-status">
+                <span class="connection-dot"></span>
+                <span class="connection-text">Disconnected</span>
+              </div>
+            </div>
+            <div class="terminal-container"></div>
+          </div>
+        </div>
       </div>
     </div>
 
@@ -164,28 +230,56 @@
         // Initialize WASM
         await init();
 
-        const windows = Array.from(document.querySelectorAll('.terminal-window'));
-        windows.forEach((windowEl, index) => {
-          const container = windowEl.querySelector('.terminal-container');
-          const statusDot = windowEl.querySelector('.connection-dot');
-          const statusText = windowEl.querySelector('.connection-text');
-          if (!container || !statusDot || !statusText) {
+        const panels = Array.from(document.querySelectorAll('.terminal-panel'));
+        panels.forEach((panel) => {
+          const terminalId = panel.dataset.terminal;
+          const windowEl = panel.querySelector('.terminal-window');
+          const container = windowEl?.querySelector('.terminal-container');
+          const titleBar = windowEl?.querySelector('.title-bar');
+          const statusDot = windowEl?.querySelector('.connection-dot');
+          const statusText = windowEl?.querySelector('.connection-text');
+          const tabButton = document.querySelector(`.tab[data-terminal="${terminalId}"]`);
+          if (
+            !terminalId ||
+            !container ||
+            !titleBar ||
+            !statusDot ||
+            !statusText ||
+            !tabButton
+          ) {
             return;
           }
-          const session = createTerminalSession(container, statusDot, statusText, index + 1);
+          const index = Number.parseInt(terminalId, 10);
+          const session = createTerminalSession(
+            container,
+            titleBar,
+            statusDot,
+            statusText,
+            tabButton,
+            panel,
+            index
+          );
           sessions.push(session);
+          tabButton.addEventListener('click', () => {
+            activateTerminal(index);
+          });
         });
+
+        if (sessions.length > 0) {
+          activateTerminal(sessions[0].index);
+        }
 
         // Handle window resize (for browsers that don't trigger ResizeObserver on window resize)
         window.addEventListener('resize', () => {
-          sessions.forEach((session) => {
-            session.fitAddon.fit();
-          });
+          const activeSession = sessions.find((session) => session.active);
+          if (activeSession) {
+            updateTerminalLayout(activeSession);
+          }
         });
 
       }
 
-      function createTerminalSession(container, statusDot, statusText, index) {
+      function createTerminalSession(container, titleBar, statusDot, statusText, tabButton, panel, index) {
         const term = new Terminal({
           cursorBlink: true,
           fontSize: 14,
@@ -201,7 +295,6 @@
         term.loadAddon(fitAddon);
 
         term.open(container);
-        fitAddon.fit();
         fitAddon.observeResize(); // Auto-fit when container resizes
 
         const session = {
@@ -213,6 +306,11 @@
           index,
           statusDot,
           statusText,
+          tabButton,
+          panel,
+          titleBar,
+          container,
+          active: false,
         };
 
         // Handle terminal resize
@@ -299,6 +397,31 @@
           session.statusDot.classList.remove('connected');
           session.statusText.textContent = 'Disconnected';
         }
+      }
+
+      function activateTerminal(index) {
+        sessions.forEach((session) => {
+          const isActive = session.index === index;
+          session.active = isActive;
+          session.panel.classList.toggle('active', isActive);
+          session.tabButton.classList.toggle('active', isActive);
+          session.tabButton.setAttribute('aria-selected', isActive ? 'true' : 'false');
+          session.panel.setAttribute('aria-hidden', isActive ? 'false' : 'true');
+          if (isActive) {
+            requestAnimationFrame(() => {
+              updateTerminalLayout(session);
+              session.term.focus();
+            });
+          }
+        });
+      }
+
+      function updateTerminalLayout(session) {
+        const panelHeight = session.panel.clientHeight;
+        const titleHeight = session.titleBar.offsetHeight;
+        const nextHeight = Math.max(panelHeight - titleHeight, 0);
+        session.container.style.height = `${nextHeight}px`;
+        session.fitAddon.fit();
       }
 
       // Initialize on load
