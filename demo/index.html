@@ -120,6 +120,7 @@
 
       .light.red {
         background: #ff5f56;
+        cursor: pointer;
       }
 
       .light.yellow {
@@ -242,6 +243,7 @@
       const tabList = document.querySelector('.tab-list');
       const terminalStage = document.querySelector('.terminal-stage');
       const addButton = document.querySelector('[data-action="add-terminal"]');
+      const STORAGE_KEY = 'ghostty-web-demo-terminals';
 
       async function initTerminal() {
         // Initialize WASM
@@ -253,6 +255,7 @@
           const windowEl = panel.querySelector('.terminal-window');
           const container = windowEl?.querySelector('.terminal-container');
           const titleBar = windowEl?.querySelector('.title-bar');
+          const closeButton = windowEl?.querySelector('.light.red');
           const statusDot = windowEl?.querySelector('.connection-dot');
           const statusText = windowEl?.querySelector('.connection-text');
           const tabButton = document.querySelector(`.tab[data-terminal="${terminalId}"]`);
@@ -260,6 +263,7 @@
             !terminalId ||
             !container ||
             !titleBar ||
+            !closeButton ||
             !statusDot ||
             !statusText ||
             !tabButton
@@ -270,16 +274,24 @@
           const session = createTerminalSession(
             container,
             titleBar,
+            closeButton,
             statusDot,
             statusText,
             tabButton,
             panel,
-            index
+            index,
+            tabButton.textContent?.trim() || `Terminal ${index}`,
+            false
           );
           sessions.push(session);
           tabButton.addEventListener('click', () => {
             activateTerminal(index);
           });
+        });
+
+        const storedTerminals = loadStoredTerminals();
+        storedTerminals.forEach((name) => {
+          addTerminal({ name, persist: false, activate: false, persisted: true });
         });
 
         if (sessions.length > 0) {
@@ -302,7 +314,18 @@
 
       }
 
-      function createTerminalSession(container, titleBar, statusDot, statusText, tabButton, panel, index) {
+      function createTerminalSession(
+        container,
+        titleBar,
+        closeButton,
+        statusDot,
+        statusText,
+        tabButton,
+        panel,
+        index,
+        label,
+        persisted
+      ) {
         const term = new Terminal({
           cursorBlink: true,
           fontSize: 14,
@@ -332,9 +355,16 @@
           tabButton,
           panel,
           titleBar,
+          closeButton,
           container,
           active: false,
+          label,
+          persisted,
         };
+
+        closeButton.addEventListener('click', () => {
+          closeTerminal(session);
+        });
 
         // Handle terminal resize
         term.onResize((size) => {
@@ -447,20 +477,24 @@
         session.fitAddon.fit();
       }
 
-      function addTerminal() {
+      function addTerminal(options = {}) {
         if (!tabList || !terminalStage) {
           return;
         }
 
+        const { name, persist = true, activate = true, persisted = false } = options;
         const nextIndex =
           sessions.reduce((max, session) => Math.max(max, session.index), 0) + 1;
         const terminalId = String(nextIndex);
 
-        const inputName = window.prompt('Terminal name', `Terminal ${nextIndex}`);
-        if (!inputName || !inputName.trim()) {
-          return;
+        let label = name;
+        if (!label) {
+          const inputName = window.prompt('Terminal name', '');
+          if (!inputName || !inputName.trim()) {
+            return;
+          }
+          label = inputName.trim();
         }
-        const label = inputName.trim();
 
         const tabButton = document.createElement('button');
         tabButton.className = 'tab';
@@ -499,27 +533,93 @@
 
         const container = windowEl.querySelector('.terminal-container');
         const titleBar = windowEl.querySelector('.title-bar');
+        const closeButton = windowEl.querySelector('.light.red');
         const statusDot = windowEl.querySelector('.connection-dot');
         const statusText = windowEl.querySelector('.connection-text');
 
-        if (!container || !titleBar || !statusDot || !statusText) {
+        if (!container || !titleBar || !closeButton || !statusDot || !statusText) {
           return;
         }
 
         const session = createTerminalSession(
           container,
           titleBar,
+          closeButton,
           statusDot,
           statusText,
           tabButton,
           panel,
-          nextIndex
+          nextIndex,
+          label,
+          persisted || persist
         );
         sessions.push(session);
         tabButton.addEventListener('click', () => {
           activateTerminal(nextIndex);
         });
-        activateTerminal(nextIndex);
+
+        if (persist) {
+          const storedTerminals = loadStoredTerminals();
+          storedTerminals.push(label);
+          saveStoredTerminals(storedTerminals);
+        }
+
+        if (activate) {
+          activateTerminal(nextIndex);
+        }
+      }
+
+      function loadStoredTerminals() {
+        if (!window.localStorage) {
+          return [];
+        }
+        try {
+          const raw = window.localStorage.getItem(STORAGE_KEY);
+          const data = raw ? JSON.parse(raw) : [];
+          return Array.isArray(data) ? data.filter((item) => typeof item === 'string') : [];
+        } catch {
+          return [];
+        }
+      }
+
+      function saveStoredTerminals(items) {
+        if (!window.localStorage) {
+          return;
+        }
+        window.localStorage.setItem(STORAGE_KEY, JSON.stringify(items));
+      }
+
+      function removeStoredTerminal(name) {
+        const storedTerminals = loadStoredTerminals();
+        const index = storedTerminals.indexOf(name);
+        if (index >= 0) {
+          storedTerminals.splice(index, 1);
+          saveStoredTerminals(storedTerminals);
+        }
+      }
+
+      function closeTerminal(session) {
+        session.ws?.close();
+        if (session.reconnectTimer) {
+          clearTimeout(session.reconnectTimer);
+          session.reconnectTimer = null;
+        }
+        session.term.dispose();
+        session.panel.remove();
+        session.tabButton.remove();
+
+        const sessionIndex = sessions.indexOf(session);
+        if (sessionIndex >= 0) {
+          sessions.splice(sessionIndex, 1);
+        }
+
+        if (session.persisted) {
+          removeStoredTerminal(session.label);
+        }
+
+        if (session.active && sessions.length > 0) {
+          activateTerminal(sessions[0].index);
+        }
       }
 
       // Initialize on load
