@@ -40,6 +40,17 @@
         gap: 12px;
       }
 
+      .tab-select {
+        height: 28px;
+        min-width: 128px;
+        border: 1px solid #3a3a3a;
+        border-radius: 8px;
+        background: #1e1e1e;
+        color: #e5e5e5;
+        padding: 0 10px;
+        font-size: 12px;
+      }
+
       .tab-list {
         display: flex;
         gap: 8px;
@@ -64,13 +75,19 @@
       }
 
       .tab-add {
-        margin-left: auto;
         width: 28px;
         height: 28px;
         padding: 0;
         justify-content: center;
         font-size: 16px;
         line-height: 1;
+      }
+
+      .tab-actions {
+        margin-left: auto;
+        display: flex;
+        align-items: center;
+        gap: 8px;
       }
 
       .terminal-stage {
@@ -190,9 +207,15 @@
             Terminal
           </button>
         </div>
-        <button class="tab tab-add" type="button" data-action="add-terminal" aria-label="Add terminal">
-          +
-        </button>
+        <div class="tab-actions">
+          <select class="tab-select" aria-label="Mode">
+            <option value="默认">默认</option>
+            <option value="__add__">+</option>
+          </select>
+          <button class="tab tab-add" type="button" data-action="add-terminal" aria-label="Add terminal">
+            +
+          </button>
+        </div>
       </div>
       <div class="terminal-stage">
         <div class="terminal-panel active" data-terminal="1" role="tabpanel" aria-hidden="false">
@@ -223,7 +246,11 @@
       const tabList = document.querySelector('.tab-list');
       const terminalStage = document.querySelector('.terminal-stage');
       const addButton = document.querySelector('[data-action="add-terminal"]');
+      const modeSelect = document.querySelector('.tab-select');
       const STORAGE_KEY = 'ghostty-web-demo-terminals';
+      const MODE_STORAGE_KEY = 'ghostty-web-demo-modes';
+      const ADD_MODE_VALUE = '__add__';
+      let lastModeValue = modeSelect ? modeSelect.value : 'A';
 
       async function initTerminal() {
         // Initialize WASM
@@ -278,6 +305,8 @@
         if (sessions.length > 0) {
           activateTerminal(sessions[0].index);
         }
+
+        initializeModeSelect();
 
         if (addButton) {
           addButton.addEventListener('click', () => {
@@ -551,6 +580,102 @@
         if (activate) {
           activateTerminal(nextIndex);
         }
+      }
+
+      function initializeModeSelect() {
+        if (!modeSelect) {
+          return;
+        }
+
+        const storedModes = loadStoredModes();
+        storedModes.forEach((name) => {
+          addModeOption(name, false, false);
+        });
+        lastModeValue = modeSelect.value;
+
+        modeSelect.addEventListener('change', () => {
+          if (modeSelect.value === ADD_MODE_VALUE) {
+            const inputName = window.prompt('Add option', '');
+            if (!inputName || !inputName.trim()) {
+              modeSelect.value = lastModeValue;
+              return;
+            }
+            const label = inputName.trim();
+            if (label === ADD_MODE_VALUE) {
+              modeSelect.value = lastModeValue;
+              return;
+            }
+            addModeOption(label, true, true);
+            lastModeValue = label;
+          } else {
+            lastModeValue = modeSelect.value;
+          }
+        });
+      }
+
+      function addModeOption(label, persist, selectAfter) {
+        if (!modeSelect) {
+          return;
+        }
+
+        const existing = Array.from(modeSelect.options).find((option) => option.value === label);
+        if (existing) {
+          if (selectAfter) {
+            modeSelect.value = existing.value;
+          }
+          return;
+        }
+
+        const option = document.createElement('option');
+        option.value = label;
+        option.textContent = label;
+        const addOption = Array.from(modeSelect.options).find(
+          (item) => item.value === ADD_MODE_VALUE
+        );
+        if (addOption) {
+          modeSelect.insertBefore(option, addOption);
+        } else {
+          modeSelect.appendChild(option);
+        }
+
+        if (selectAfter) {
+          modeSelect.value = label;
+        }
+
+        if (persist) {
+          const storedModes = loadStoredModes();
+          storedModes.push(label);
+          saveStoredModes(storedModes);
+        }
+      }
+
+      function loadStoredModes() {
+        if (!window.localStorage) {
+          return [];
+        }
+        try {
+          const raw = window.localStorage.getItem(MODE_STORAGE_KEY);
+          const data = raw ? JSON.parse(raw) : [];
+          if (!Array.isArray(data)) {
+            return [];
+          }
+          const unique = new Set();
+          data.forEach((item) => {
+            if (typeof item === 'string' && item && item !== ADD_MODE_VALUE) {
+              unique.add(item);
+            }
+          });
+          return Array.from(unique);
+        } catch {
+          return [];
+        }
+      }
+
+      function saveStoredModes(items) {
+        if (!window.localStorage) {
+          return;
+        }
+        window.localStorage.setItem(MODE_STORAGE_KEY, JSON.stringify(items));
       }
 
       function loadStoredTerminals() {
