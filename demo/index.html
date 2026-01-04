@@ -248,9 +248,12 @@
       const addButton = document.querySelector('[data-action="add-terminal"]');
       const modeSelect = document.querySelector('.tab-select');
       const STORAGE_KEY = 'ghostty-web-demo-terminals';
+      const DEFAULT_MODE = '默认';
+      const DEFAULT_TERMINAL_LABEL = 'Terminal';
       const MODE_STORAGE_KEY = 'ghostty-web-demo-modes';
       const ADD_MODE_VALUE = '__add__';
-      let lastModeValue = modeSelect ? modeSelect.value : 'A';
+      let currentMode = modeSelect ? modeSelect.value : DEFAULT_MODE;
+      let lastModeValue = currentMode;
 
       async function initTerminal() {
         // Initialize WASM
@@ -289,7 +292,8 @@
             index,
             tabButton.textContent?.trim() || `Terminal ${index}`,
             false,
-            null
+            null,
+            currentMode
           );
           sessions.push(session);
           tabButton.addEventListener('click', () => {
@@ -298,12 +302,28 @@
         });
 
         const storedTerminals = loadStoredTerminals();
-        storedTerminals.forEach((name) => {
-          addTerminal({ name, persist: false, activate: false, persisted: true, autoCommand: true });
+        Object.entries(storedTerminals).forEach(([mode, names]) => {
+          names.forEach((name) => {
+            const existing = sessions.find(
+              (session) => session.mode === mode && session.label === name
+            );
+            if (existing) {
+              existing.persisted = true;
+              return;
+            }
+            addTerminal({
+              name,
+              persist: false,
+              activate: false,
+              persisted: true,
+              autoCommand: true,
+              mode,
+            });
+          });
         });
 
         if (sessions.length > 0) {
-          activateTerminal(sessions[0].index);
+          setCurrentMode(currentMode);
         }
 
         initializeModeSelect();
@@ -335,7 +355,8 @@
         index,
         label,
         persisted,
-        initialCommand
+        initialCommand,
+        mode
       ) {
         const term = new Terminal({
           cursorBlink: true,
@@ -372,6 +393,7 @@
           label,
           persisted,
           initialCommand,
+          mode,
         };
 
         closeButton.addEventListener('click', () => {
@@ -464,8 +486,10 @@
 
       function activateTerminal(index) {
         sessions.forEach((session) => {
-          const isActive = session.index === index;
+          const isInMode = session.mode === currentMode;
+          const isActive = isInMode && session.index === index;
           session.active = isActive;
+          session.tabButton.style.display = isInMode ? '' : 'none';
           session.panel.classList.toggle('active', isActive);
           session.tabButton.classList.toggle('active', isActive);
           session.tabButton.setAttribute('aria-selected', isActive ? 'true' : 'false');
@@ -492,8 +516,15 @@
           return;
         }
 
-        const { name, persist = true, activate = true, persisted = false, autoCommand = true } =
-          options;
+        const {
+          name,
+          persist = true,
+          activate = true,
+          persisted = false,
+          autoCommand = true,
+          mode = currentMode,
+        } = options;
+        const resolvedMode = mode || DEFAULT_MODE;
         const nextIndex =
           sessions.reduce((max, session) => Math.max(max, session.index), 0) + 1;
         const terminalId = String(nextIndex);
@@ -564,7 +595,8 @@
           nextIndex,
           label,
           persisted || persist,
-          initialCommand
+          initialCommand,
+          resolvedMode
         );
         sessions.push(session);
         tabButton.addEventListener('click', () => {
@@ -572,9 +604,7 @@
         });
 
         if (persist) {
-          const storedTerminals = loadStoredTerminals();
-          storedTerminals.push(label);
-          saveStoredTerminals(storedTerminals);
+          addStoredTerminal(resolvedMode, label);
         }
 
         if (activate) {
@@ -591,7 +621,8 @@
         storedModes.forEach((name) => {
           addModeOption(name, false, false);
         });
-        lastModeValue = modeSelect.value;
+        currentMode = modeSelect.value || DEFAULT_MODE;
+        lastModeValue = currentMode;
 
         modeSelect.addEventListener('change', () => {
           if (modeSelect.value === ADD_MODE_VALUE) {
@@ -606,9 +637,9 @@
               return;
             }
             addModeOption(label, true, true);
-            lastModeValue = label;
+            setCurrentMode(label);
           } else {
-            lastModeValue = modeSelect.value;
+            setCurrentMode(modeSelect.value);
           }
         });
       }
@@ -649,6 +680,40 @@
         }
       }
 
+      function setCurrentMode(mode) {
+        currentMode = mode || DEFAULT_MODE;
+        lastModeValue = currentMode;
+        if (modeSelect && modeSelect.value !== currentMode) {
+          modeSelect.value = currentMode;
+        }
+
+        const hasSession = sessions.some((session) => session.mode === currentMode);
+        if (!hasSession) {
+          addTerminal({
+            name: DEFAULT_TERMINAL_LABEL,
+            persist: false,
+            activate: true,
+            autoCommand: false,
+            mode: currentMode,
+          });
+          return;
+        }
+
+        const firstSession = sessions.find((session) => session.mode === currentMode);
+        if (firstSession) {
+          activateTerminal(firstSession.index);
+        } else {
+          sessions.forEach((session) => {
+            const isInMode = session.mode === currentMode;
+            session.active = false;
+            session.tabButton.style.display = isInMode ? '' : 'none';
+            session.tabButton.classList.remove('active');
+            session.panel.classList.remove('active');
+            session.panel.setAttribute('aria-hidden', 'true');
+          });
+        }
+      }
+
       function loadStoredModes() {
         if (!window.localStorage) {
           return [];
@@ -680,14 +745,27 @@
 
       function loadStoredTerminals() {
         if (!window.localStorage) {
-          return [];
+          return {};
         }
         try {
           const raw = window.localStorage.getItem(STORAGE_KEY);
-          const data = raw ? JSON.parse(raw) : [];
-          return Array.isArray(data) ? data.filter((item) => typeof item === 'string') : [];
+          const data = raw ? JSON.parse(raw) : {};
+          if (!data || typeof data !== 'object') {
+            return {};
+          }
+          const result = {};
+          Object.entries(data).forEach(([mode, names]) => {
+            if (!Array.isArray(names)) {
+              return;
+            }
+            const filtered = names.filter((item) => typeof item === 'string' && item.trim());
+            if (filtered.length > 0) {
+              result[mode] = filtered;
+            }
+          });
+          return result;
         } catch {
-          return [];
+          return {};
         }
       }
 
@@ -703,11 +781,31 @@
         return `zellij attach --create "${escaped}"`;
       }
 
-      function removeStoredTerminal(name) {
+      function addStoredTerminal(mode, name) {
         const storedTerminals = loadStoredTerminals();
-        const index = storedTerminals.indexOf(name);
+        const list = storedTerminals[mode] ?? [];
+        if (list.includes(name)) {
+          return;
+        }
+        list.push(name);
+        storedTerminals[mode] = list;
+        saveStoredTerminals(storedTerminals);
+      }
+
+      function removeStoredTerminal(mode, name) {
+        const storedTerminals = loadStoredTerminals();
+        const list = storedTerminals[mode];
+        if (!Array.isArray(list)) {
+          return;
+        }
+        const index = list.indexOf(name);
         if (index >= 0) {
-          storedTerminals.splice(index, 1);
+          list.splice(index, 1);
+          if (list.length === 0) {
+            delete storedTerminals[mode];
+          } else {
+            storedTerminals[mode] = list;
+          }
           saveStoredTerminals(storedTerminals);
         }
       }
@@ -728,11 +826,11 @@
         }
 
         if (session.persisted) {
-          removeStoredTerminal(session.label);
+          removeStoredTerminal(session.mode, session.label);
         }
 
-        if (session.active && sessions.length > 0) {
-          activateTerminal(sessions[0].index);
+        if (session.active) {
+          setCurrentMode(currentMode);
         }
       }
 
