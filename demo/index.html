@@ -271,6 +271,7 @@
             return;
           }
           const index = Number.parseInt(terminalId, 10);
+          const initialCommand = index === 1 ? 'echo 1' : index === 2 ? 'echo 2' : null;
           const session = createTerminalSession(
             container,
             titleBar,
@@ -281,7 +282,8 @@
             panel,
             index,
             tabButton.textContent?.trim() || `Terminal ${index}`,
-            false
+            false,
+            initialCommand
           );
           sessions.push(session);
           tabButton.addEventListener('click', () => {
@@ -291,7 +293,7 @@
 
         const storedTerminals = loadStoredTerminals();
         storedTerminals.forEach((name) => {
-          addTerminal({ name, persist: false, activate: false, persisted: true });
+          addTerminal({ name, persist: false, activate: false, persisted: true, autoCommand: true });
         });
 
         if (sessions.length > 0) {
@@ -324,7 +326,8 @@
         panel,
         index,
         label,
-        persisted
+        persisted,
+        initialCommand
       ) {
         const term = new Terminal({
           cursorBlink: true,
@@ -360,6 +363,7 @@
           active: false,
           label,
           persisted,
+          initialCommand,
         };
 
         closeButton.addEventListener('click', () => {
@@ -406,10 +410,8 @@
             clearTimeout(session.reconnectTimer);
             session.reconnectTimer = null;
           }
-          if (session.index === 1) {
-            ws.send('echo 1\r');
-          } else if (session.index === 2) {
-            ws.send('echo 2\r');
+          if (session.initialCommand) {
+            ws.send(`${session.initialCommand}\r`);
           }
           updateConnectionStatus(session);
         };
@@ -482,7 +484,8 @@
           return;
         }
 
-        const { name, persist = true, activate = true, persisted = false } = options;
+        const { name, persist = true, activate = true, persisted = false, autoCommand = true } =
+          options;
         const nextIndex =
           sessions.reduce((max, session) => Math.max(max, session.index), 0) + 1;
         const terminalId = String(nextIndex);
@@ -541,6 +544,7 @@
           return;
         }
 
+        const initialCommand = autoCommand ? buildZellijCommand(label) : null;
         const session = createTerminalSession(
           container,
           titleBar,
@@ -551,7 +555,8 @@
           panel,
           nextIndex,
           label,
-          persisted || persist
+          persisted || persist,
+          initialCommand
         );
         sessions.push(session);
         tabButton.addEventListener('click', () => {
@@ -587,6 +592,11 @@
           return;
         }
         window.localStorage.setItem(STORAGE_KEY, JSON.stringify(items));
+      }
+
+      function buildZellijCommand(name) {
+        const escaped = name.replace(/\\/g, '\\\\').replace(/"/g, '\\"');
+        return `zellij attach --create "${escaped}"`;
       }
 
       function removeStoredTerminal(name) {
