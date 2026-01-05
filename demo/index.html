@@ -189,7 +189,7 @@
       }
 
       .terminal-container {
-        height: 600px;
+        height: 100%;
         padding: 16px;
         background: #1e1e1e;
         position: relative;
@@ -207,7 +207,7 @@
         }
 
         .terminal-container {
-          height: 500px;
+          height: 100%;
         }
       }
     </style>
@@ -485,6 +485,12 @@
             clearTimeout(session.reconnectTimer);
             session.reconnectTimer = null;
           }
+          if (session.active) {
+            updateTerminalLayout(session);
+          }
+          ws.send(
+            JSON.stringify({ type: 'resize', cols: session.term.cols, rows: session.term.rows })
+          );
           if (session.initialCommand) {
             ws.send(`${session.initialCommand}\r`);
           }
