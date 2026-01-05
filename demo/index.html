@@ -281,6 +281,19 @@
       const ADD_MODE_VALUE = '__add__';
       let currentMode = modeSelect ? modeSelect.value : DEFAULT_MODE;
       let lastModeValue = currentMode;
+      const ghosttyTheme = {
+        background: '#000000',
+        foreground: '#28fe15',
+        cursor: '#00ff00',
+        black: '#999900',
+        red: '#c3381f',
+        green: '#33db26',
+        yellow: '#aead24',
+        blue: '#5330e1',
+        magenta: '#ffff00',
+        cyan: '#33bbc7',
+        white: '#ff0000',
+      };
 
       async function initTerminal() {
         // Initialize WASM
@@ -397,10 +410,7 @@
           cursorBlink: true,
           fontSize: 14,
           fontFamily: 'Monaco, Menlo, "Courier New", monospace',
-          theme: {
-            background: '#1e1e1e',
-            foreground: '#d4d4d4',
-          },
+          theme: ghosttyTheme,
           scrollback: 10000,
         });
 
