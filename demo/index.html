@@ -333,7 +333,8 @@
             tabButton.textContent?.trim() || `Terminal ${index}`,
             false,
             null,
-            currentMode
+            currentMode,
+            true
           );
           sessions.push(session);
           tabButton.addEventListener('click', () => {
@@ -404,7 +405,8 @@
         label,
         persisted,
         initialCommand,
-        mode
+        mode,
+        isDefault
       ) {
         const term = new Terminal({
           cursorBlink: true,
@@ -439,6 +441,7 @@
           persisted,
           initialCommand,
           mode,
+          isDefault,
         };
 
         closeButton.addEventListener('click', () => {
@@ -611,6 +614,7 @@
           persisted = false,
           autoCommand = true,
           mode = currentMode,
+          isDefault = false,
         } = options;
         const resolvedMode = mode || DEFAULT_MODE;
         const nextIndex =
@@ -633,7 +637,12 @@
         tabButton.setAttribute('role', 'tab');
         tabButton.setAttribute('aria-selected', 'false');
         tabButton.textContent = label;
-        tabList.appendChild(tabButton);
+        const insertBeforeTab = isDefault ? findFirstTabInMode(resolvedMode) : null;
+        if (insertBeforeTab) {
+          tabList.insertBefore(tabButton, insertBeforeTab);
+        } else {
+          tabList.appendChild(tabButton);
+        }
 
         const panel = document.createElement('div');
         panel.className = 'terminal-panel';
@@ -659,7 +668,12 @@
           <div class="terminal-container"></div>
         `;
         panel.appendChild(windowEl);
-        terminalStage.appendChild(panel);
+        const insertBeforePanel = isDefault ? findFirstPanelInMode(resolvedMode) : null;
+        if (insertBeforePanel) {
+          terminalStage.insertBefore(panel, insertBeforePanel);
+        } else {
+          terminalStage.appendChild(panel);
+        }
 
         const container = windowEl.querySelector('.terminal-container');
         const titleBar = windowEl.querySelector('.title-bar');
@@ -684,7 +698,8 @@
           label,
           persisted || persist,
           initialCommand,
-          resolvedMode
+          resolvedMode,
+          isDefault
         );
         sessions.push(session);
         tabButton.addEventListener('click', () => {
@@ -775,31 +790,74 @@
           modeSelect.value = currentMode;
         }
 
-        const hasSession = sessions.some((session) => session.mode === currentMode);
-        if (!hasSession) {
-          addTerminal({
-            name: DEFAULT_TERMINAL_LABEL,
-            persist: false,
-            activate: true,
-            autoCommand: false,
-            mode: currentMode,
-          });
+        const defaultSession = sessions.find(
+          (session) => session.mode === currentMode && session.isDefault
+        );
+        if (defaultSession) {
+          moveDefaultToFront(defaultSession);
+          activateTerminal(defaultSession.index);
           return;
         }
 
-        const firstSession = sessions.find((session) => session.mode === currentMode);
-        if (firstSession) {
-          activateTerminal(firstSession.index);
-        } else {
-          sessions.forEach((session) => {
-            const isInMode = session.mode === currentMode;
-            session.active = false;
-            session.tabButton.style.display = isInMode ? '' : 'none';
-            session.tabButton.classList.remove('active');
-            session.panel.classList.remove('active');
-            session.panel.setAttribute('aria-hidden', 'true');
-          });
+        addTerminal({
+          name: DEFAULT_TERMINAL_LABEL,
+          persist: false,
+          activate: true,
+          autoCommand: false,
+          mode: currentMode,
+          isDefault: true,
+        });
+      }
+
+      function moveDefaultToFront(session) {
+        if (tabList) {
+          const firstTab = findFirstTabInMode(session.mode);
+          if (firstTab && firstTab !== session.tabButton) {
+            tabList.insertBefore(session.tabButton, firstTab);
+          }
         }
+        if (terminalStage) {
+          const firstPanel = findFirstPanelInMode(session.mode);
+          if (firstPanel && firstPanel !== session.panel) {
+            terminalStage.insertBefore(session.panel, firstPanel);
+          }
+        }
+      }
+
+      function findFirstTabInMode(mode) {
+        if (!tabList) {
+          return null;
+        }
+        const children = Array.from(tabList.children);
+        for (const child of children) {
+          const button = child instanceof HTMLButtonElement ? child : null;
+          if (!button) {
+            continue;
+          }
+          const session = sessions.find((item) => item.tabButton === button);
+          if (session && session.mode === mode) {
+            return button;
+          }
+        }
+        return null;
+      }
+
+      function findFirstPanelInMode(mode) {
+        if (!terminalStage) {
+          return null;
+        }
+        const children = Array.from(terminalStage.children);
+        for (const child of children) {
+          const panel = child instanceof HTMLElement ? child : null;
+          if (!panel) {
+            continue;
+          }
+          const session = sessions.find((item) => item.panel === panel);
+          if (session && session.mode === mode) {
+            return panel;
+          }
+        }
+        return null;
       }
 
       function loadStoredModes() {
