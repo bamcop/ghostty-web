@@ -363,11 +363,23 @@
           });
         });
 
+        initializeModeSelect();
+        const initialMode = getModeFromHash();
+        if (modeSelect && initialMode) {
+          const exists = Array.from(modeSelect.options).some(
+            (option) => option.value === initialMode
+          );
+          if (exists) {
+            modeSelect.value = initialMode;
+          } else {
+            modeSelect.value = DEFAULT_MODE;
+          }
+        }
+        currentMode = modeSelect ? modeSelect.value : DEFAULT_MODE;
+
         if (sessions.length > 0) {
           setCurrentMode(currentMode);
         }
-
-        initializeModeSelect();
 
         if (addButton) {
           addButton.addEventListener('click', () => {
@@ -789,6 +801,7 @@
         if (modeSelect && modeSelect.value !== currentMode) {
           modeSelect.value = currentMode;
         }
+        updateModeHash(currentMode);
 
         const defaultSession = sessions.find(
           (session) => session.mode === currentMode && session.isDefault
@@ -840,6 +853,30 @@
           }
         }
         return null;
+      }
+
+      function updateModeHash(mode) {
+        const encoded = encodeURIComponent(mode);
+        const nextHash = `#mode=${encoded}`;
+        if (window.location.hash !== nextHash) {
+          window.location.hash = nextHash;
+        }
+      }
+
+      function getModeFromHash() {
+        const hash = window.location.hash || '';
+        if (!hash.startsWith('#mode=')) {
+          return '';
+        }
+        const value = hash.slice(6);
+        if (!value) {
+          return '';
+        }
+        try {
+          return decodeURIComponent(value);
+        } catch {
+          return '';
+        }
       }
 
       function findFirstPanelInMode(mode) {
