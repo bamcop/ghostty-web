@@ -22,7 +22,7 @@ const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
 const DEV_MODE = process.argv.includes('--dev');
-const HTTP_PORT = process.env.PORT || (DEV_MODE ? 8000 : 8080);
+const HTTP_PORT = process.env.PORT || (DEV_MODE ? 4399 : 8080);
 
 // ============================================================================
 // Locate ghostty-web assets
