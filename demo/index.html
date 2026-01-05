@@ -460,19 +460,34 @@
           }
         });
 
-        // Connect to PTY server - terminal is ready immediately after open()
-        console.log(
-          `[Demo] Terminal ${index} ready, connecting with size:`,
-          term.cols,
-          'x',
-          term.rows
-        );
-        connectWebSocket(session);
+        if (session.active) {
+          ensureConnected(session);
+        }
 
         return session;
       }
 
-      function connectWebSocket(session) {
+      function ensureConnected(session) {
+        if (session.ws && session.ws.readyState === WebSocket.OPEN) {
+          updateTerminalLayout(session);
+          session.ws.send(
+            JSON.stringify({ type: 'resize', cols: session.term.cols, rows: session.term.rows })
+          );
+          return;
+        }
+
+        if (session.ws && session.ws.readyState === WebSocket.CONNECTING) {
+          return;
+        }
+
+        updateTerminalLayout(session);
+        console.log(
+          `[Demo] Terminal ${session.index} ready, connecting with size:`,
+          session.term.cols,
+          'x',
+          session.term.rows
+        );
+
         const protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
         const wsUrl = `${protocol}//${window.location.host}/ws?cols=${session.term.cols}&rows=${session.term.rows}`;
 
@@ -485,9 +500,7 @@
             clearTimeout(session.reconnectTimer);
             session.reconnectTimer = null;
           }
-          if (session.active) {
-            updateTerminalLayout(session);
-          }
+          updateTerminalLayout(session);
           ws.send(
             JSON.stringify({ type: 'resize', cols: session.term.cols, rows: session.term.rows })
           );
@@ -518,7 +531,7 @@
             session.reconnectTimer = setTimeout(() => {
               session.reconnectTimer = null;
               if (!session.ws || session.ws.readyState === WebSocket.CLOSED) {
-                connectWebSocket(session);
+                ensureConnected(session);
               }
             }, 3000);
           }
@@ -548,6 +561,7 @@
           if (isActive) {
             requestAnimationFrame(() => {
               updateTerminalLayout(session);
+              ensureConnected(session);
               session.term.focus();
             });
           }
